@@ -1,6 +1,8 @@
 import Parser from 'rss-parser';
 import { Article } from '@/types/article';
-import { selectRankedIds, sortFeaturedFirst } from './ranking';
+import { byNewest, numbersToIds, pickCandidates, selectRankedIds, sortFeaturedFirst } from './ranking';
+import { classifyTopic } from './topics';
+import { articleId, largestMedia, makeSummary, stripHtml, upgradeImageUrl } from './feedItem';
 
 // ---------------------------------------------------------------------------
 // RSS Feed Sources
@@ -34,176 +36,92 @@ const RSS_FEEDS: { url: string; name: string; defaultTopic: string }[] = [
   { url: 'https://www.philstar.com/rss/headlines', name: 'Philstar Headlines', defaultTopic: 'World' },
   { url: 'https://www.philstar.com/rss/business', name: 'Philstar Business', defaultTopic: 'Business' },
   { url: 'https://www.philstar.com/rss/sports', name: 'Philstar Sports', defaultTopic: 'Sports' },
-  { url: 'https://www.gmanetwork.com/news/rss/topstories/', name: 'GMA News Top Stories', defaultTopic: 'World' },
-  { url: 'https://www.gmanetwork.com/news/rss/scitech/', name: 'GMA SciTech', defaultTopic: 'Technology' },
-  { url: 'https://www.gmanetwork.com/news/rss/sports/', name: 'GMA Sports', defaultTopic: 'Sports' },
+  { url: 'https://data.gmanetwork.com/gno/rss/news/feed.xml', name: 'GMA News', defaultTopic: 'World' },
+  { url: 'https://data.gmanetwork.com/gno/rss/scitech/feed.xml', name: 'GMA SciTech', defaultTopic: 'Technology' },
+  { url: 'https://data.gmanetwork.com/gno/rss/sports/feed.xml', name: 'GMA Sports', defaultTopic: 'Sports' },
 ];
 
 // Max articles per topic in the "Other" section
 const MAX_PER_TOPIC = 25;
 // Total banger headlines
 const BANGER_COUNT = 10;
-
-// ---------------------------------------------------------------------------
-// Topic keyword classification
-// Uses word-boundary regex to prevent partial-word false positives
-// (e.g. "game" won't match "engagement", "sport" won't match "sporting goods")
-// ---------------------------------------------------------------------------
-const TOPIC_KEYWORDS: Record<string, string[]> = {
-  Technology: [
-    'ai', 'artificial intelligence', 'tech', 'software', 'hardware', 'apple',
-    'google', 'microsoft', 'meta', 'openai', 'robot', 'cyber', 'digital',
-    'startup', 'app', 'data', 'cloud', 'chip', 'semiconductor', 'elon',
-    'spacex', 'tesla', 'nvidia', 'quantum', 'programming', 'developer',
-  ],
-  Politics: [
-    'president', 'election', 'vote', 'congress', 'senate', 'parliament',
-    'minister', 'government', 'policy', 'democrat', 'republican', 'trump',
-    'biden', 'white house', 'kremlin', 'nato', 'united nations',
-    'diplomacy', 'sanction', 'treaty', 'legislation',
-  ],
-  Business: [
-    'market', 'stock', 'economy', 'gdp', 'inflation', 'trade', 'bank',
-    'investment', 'corporate', 'earnings', 'revenue', 'profit',
-    'merger', 'acquisition', 'ipo', 'interest rate', 'recession',
-    'oil', 'energy', 'finance', 'cryptocurrency', 'bitcoin',
-  ],
-  Sports: [
-    'match', 'team', 'player', 'coach', 'league', 'tournament',
-    'championship', 'olympic', 'nba', 'nfl', 'soccer', 'football',
-    'basketball', 'tennis', 'golf', 'cricket', 'athlete',
-  ],
-  Entertainment: [
-    'movie', 'film', 'music', 'album', 'celebrity', 'actor', 'director',
-    'award', 'oscar', 'grammy', 'netflix', 'disney', 'concert', 'artist',
-    'song', 'streaming', 'box office',
-  ],
-  Health: [
-    'health', 'medical', 'hospital', 'doctor', 'drug', 'vaccine', 'disease',
-    'cancer', 'mental health', 'fda', 'pandemic', 'virus', 'outbreak',
-    'clinical', 'diet', 'exercise', 'surgery', 'medicine',
-  ],
-  Science: [
-    'science', 'nasa', 'space', 'planet', 'climate', 'environment',
-    'species', 'gene', 'dna', 'physics', 'chemistry', 'biology', 'fossil',
-    'discovery', 'experiment', 'universe', 'ocean', 'atmosphere', 'carbon',
-  ],
-  World: [],
-};
-
-// Pre-compile regexes once at module load for performance
-const TOPIC_REGEXES: Record<string, RegExp[]> = Object.fromEntries(
-  Object.entries(TOPIC_KEYWORDS).map(([topic, keywords]) => [
-    topic,
-    keywords.map((kw) => new RegExp(`\\b${kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i')),
-  ])
-);
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function slugify(text: string): string {
-  return (
-    text
-      .toLowerCase()
-      .replace(/[^a-z0-9\s-]/g, '')
-      .replace(/\s+/g, '-')
-      .slice(0, 60) +
-    '-' +
-    Date.now().toString(36)
-  );
-}
-
-function stripHtml(html: string): string {
-  return html
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/\s{2,}/g, ' ')
-    .trim();
-}
-
-function makeSummary(body: string): string {
-  const sentences = body.match(/[^.!?]+[.!?]+/g) || [];
-  let summary = '';
-  for (const s of sentences) {
-    if ((summary + s).length > 320) break;
-    summary += s + ' ';
-  }
-  return summary.trim() || body.slice(0, 280).trim() + '…';
-}
-
-function classifyTopic(text: string, defaultTopic: string): string {
-  for (const [topic, regexes] of Object.entries(TOPIC_REGEXES)) {
-    if (topic === 'World') continue;
-    if (regexes.some((re) => re.test(text))) return topic;
-  }
-  return defaultTopic;
-}
+// Stories Gemini chooses the bangers from, and how recent they must be
+const CANDIDATE_COUNT = 30;
+const CANDIDATE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 // ---------------------------------------------------------------------------
 // LLM Ranking via Gemini API
 // ---------------------------------------------------------------------------
 
 /**
- * Ask Gemini to rank articles by how "hard-hitting" / impactful they are
- * and return the indices of the top BANGER_COUNT articles.
+ * Ask Gemini to rank articles by how "hard-hitting" / impactful they are and
+ * return the IDs of the top BANGER_COUNT. The model answers with list numbers,
+ * not IDs: they are a few tokens each and cannot be misspelled. If Gemini is
+ * unavailable, the first candidates are used; pickCandidates orders them so
+ * those are the newest stories from different feeds.
  */
 async function rankBangersByLLM(
   articles: { id: string; title: string; summary: string }[]
 ): Promise<string[]> {
+  const ids = articles.map((a) => a.id);
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    console.warn('[scraper] No GEMINI_API_KEY — falling back to first', BANGER_COUNT, 'articles');
-    return articles.slice(0, BANGER_COUNT).map((a) => a.id);
+    console.warn('[scraper] No GEMINI_API_KEY — falling back to the first', BANGER_COUNT, 'candidates');
+    return selectRankedIds(ids, null, BANGER_COUNT);
   }
 
   const numbered = articles
-    .map((a, i) => `${i + 1}. [${a.id}] ${a.title}\n   ${a.summary.slice(0, 120)}`)
+    .map((a, i) => `${i + 1}. ${a.title}\n   ${a.summary.slice(0, 160)}`)
     .join('\n');
 
-  const prompt = `You are a senior news editor. Rank the following articles by how hard-hitting, globally significant, and impactful the information is for a general audience. Consider: breaking news value, geopolitical importance, societal impact, and urgency.
+  const prompt = `You are a senior news editor. Rank the following articles by how hard-hitting, globally significant, and impactful the information is for a general audience. Consider: breaking news value, geopolitical importance, societal impact, and urgency. If several articles cover the same event, pick only the best one.
 
-Return ONLY a JSON array of exactly ${BANGER_COUNT} article IDs (the part in brackets), ordered from most to least impactful. No explanation, no markdown, just raw JSON.
+Return a JSON array of exactly ${BANGER_COUNT} different article numbers from the list, ordered from most to least impactful, for example [7, 2, 15, ...].
 
 Articles:
-${numbered}
-
-Response format: ["id1","id2","id3",...]`;
+${numbered}`;
 
   try {
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
       {
         method: 'POST',
         signal: AbortSignal.timeout(15_000),
-        headers: { 'Content-Type': 'application/json' },
+        // The key goes in a header, not the URL, so it stays out of logs and error traces.
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.2, maxOutputTokens: 256 },
+          generationConfig: {
+            temperature: 0.2,
+            maxOutputTokens: 200,
+            // Thinking tokens count against maxOutputTokens and would crowd out the answer.
+            thinkingConfig: { thinkingBudget: 0 },
+            responseMimeType: 'application/json',
+            responseSchema: { type: 'ARRAY', items: { type: 'INTEGER' } },
+          },
         }),
       }
     );
 
-    if (!res.ok) throw new Error(`Gemini API ${res.status}`);
+    if (!res.ok) throw new Error(`Gemini API ${res.status}: ${(await res.text()).slice(0, 300)}`);
 
     const data = await res.json();
-    const raw: string = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+    const candidate = data?.candidates?.[0];
+    const raw: string = (candidate?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? '').join('');
 
-    // Strip markdown fences if present
-    const clean = raw.replace(/```json|```/g, '').trim();
-    const parsed: string[] = JSON.parse(clean);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new Error(`Unparseable reply (finishReason ${candidate?.finishReason}): ${raw.slice(0, 200)}`);
+    }
 
-    if (!Array.isArray(parsed)) throw new Error('LLM did not return array');
-    return selectRankedIds(articles.map((a) => a.id), parsed, BANGER_COUNT);
+    const ranked = numbersToIds(ids, parsed);
+    if (ranked.length === 0) throw new Error(`Reply had no valid article numbers: ${raw.slice(0, 200)}`);
+    return selectRankedIds(ids, ranked, BANGER_COUNT);
   } catch (err) {
-    console.warn('[scraper] LLM ranking failed, falling back to first', BANGER_COUNT, ':', err);
-    return articles.slice(0, BANGER_COUNT).map((a) => a.id);
+    console.warn('[scraper] LLM ranking failed, falling back to the first', BANGER_COUNT, 'candidates:', err);
+    return selectRankedIds(ids, null, BANGER_COUNT);
   }
 }
 
@@ -211,7 +129,7 @@ Response format: ["id1","id2","id3",...]`;
 // Single feed parser (used in parallel)
 // ---------------------------------------------------------------------------
 
-type RawArticle = Omit<Article, 'isBanger'> & { score: number };
+type RawArticle = Omit<Article, 'isBanger'>;
 
 async function parseFeed(
   parser: Parser,
@@ -238,7 +156,7 @@ async function parseFeed(
       const body = stripHtml(rawBody);
 
       let imageUrl =
-        rawItem['mediaContent']?.$?.url ||
+        largestMedia(rawItem['mediaContent']) ||
         rawItem['mediaThumbnail']?.$?.url ||
         rawItem['enclosure']?.url ||
         '';
@@ -247,28 +165,25 @@ async function parseFeed(
         const match = rawBody.match(/<img[^>]+src=["']([^"']+)["']/i);
         if (match) imageUrl = match[1];
       }
+      imageUrl = upgradeImageUrl(imageUrl);
 
       const title = stripHtml(item.title || '');
+      const sourceUrl = item.link || '';
       const publishedAt = item.isoDate || item.pubDate || new Date().toISOString();
-      const combinedText = title + ' ' + stripHtml(item.contentSnippet || item.summary || '');
-      const topic = classifyTopic(combinedText, feed.defaultTopic);
-      const summary = makeSummary(body || stripHtml(item.contentSnippet || item.summary || ''));
-
-      // Recency score for initial ordering (used before LLM ranking)
-      const ageHours = (Date.now() - new Date(publishedAt).getTime()) / 36e5;
-      const score = ageHours < 3 ? 5 : ageHours < 6 ? 3 : ageHours < 12 ? 1 : 0;
+      const snippet = stripHtml(item.contentSnippet || item.summary || '');
+      const topic = classifyTopic(title, snippet, feed.defaultTopic);
+      const summary = makeSummary(body || snippet);
 
       articles.push({
-        id: slugify(title),
+        id: articleId(title, sourceUrl),
         title,
         summary,
         body: body || summary,
         imageUrl,
         topic,
         publishedAt,
-        sourceUrl: item.link || '',
+        sourceUrl,
         sourceName: feed.name,
-        score,
       });
     }
 
@@ -288,7 +203,7 @@ export async function scrapeArticles(): Promise<Article[]> {
     timeout: 10_000,
     customFields: {
       item: [
-        ['media:content', 'mediaContent', { keepArray: false }],
+        ['media:content', 'mediaContent', { keepArray: true }],
         ['media:thumbnail', 'mediaThumbnail', { keepArray: false }],
         ['enclosure', 'enclosure', { keepArray: false }],
       ],
@@ -300,6 +215,7 @@ export async function scrapeArticles(): Promise<Article[]> {
     RSS_FEEDS.map((feed) => parseFeed(parser, feed))
   );
 
+  // A story listed by two feeds (same link, or same headline) is kept once.
   const seen = new Set<string>();
   const rawArticles: RawArticle[] = [];
 
@@ -307,20 +223,22 @@ export async function scrapeArticles(): Promise<Article[]> {
     if (result.status !== 'fulfilled') continue;
     for (const article of result.value) {
       const titleKey = article.title.toLowerCase().slice(0, 60);
-      if (seen.has(titleKey)) continue;
+      if (seen.has(titleKey) || seen.has(article.id)) continue;
       seen.add(titleKey);
+      seen.add(article.id);
       rawArticles.push(article);
     }
   }
 
   if (rawArticles.length === 0) return [];
 
-  // ── LLM ranking for bangers ────────────────────────────────────────────
-  // Sort by recency first so LLM sees the freshest articles
-  rawArticles.sort((a, b) => b.score - a.score);
+  // Newest first: this is the order of the "Other" grid, and the per-topic cap
+  // below keeps each topic's newest stories.
+  rawArticles.sort(byNewest);
 
-  // Take top 30 candidates and let Gemini pick the best BANGER_COUNT
-  const candidates = rawArticles.slice(0, 30);
+  // ── LLM ranking for bangers ────────────────────────────────────────────
+  // Candidates are spread across feeds so no outlet crowds out the rest.
+  const candidates = pickCandidates(rawArticles, CANDIDATE_COUNT, CANDIDATE_MAX_AGE_MS, BANGER_COUNT);
   const rankedIds = await rankBangersByLLM(
     candidates.map((a) => ({ id: a.id, title: a.title, summary: a.summary }))
   );
@@ -328,7 +246,7 @@ export async function scrapeArticles(): Promise<Article[]> {
 
   // ── Cap other articles per topic at MAX_PER_TOPIC ──────────────────────
   const topicCounts: Record<string, number> = {};
-  const finalArticles: (RawArticle & { isBanger: boolean })[] = [];
+  const finalArticles: Article[] = [];
 
   for (const article of rawArticles) {
     const isBanger = bangerIds.has(article.id);
@@ -345,12 +263,6 @@ export async function scrapeArticles(): Promise<Article[]> {
     finalArticles.push({ ...article, isBanger: false });
   }
 
-  // Ensure bangers come first in the response
-  sortFeaturedFirst(finalArticles, rankedIds);
-
-  // Strip internal score field
-  return finalArticles.map(({ score, ...article }) => {
-    void score;
-    return article;
-  });
+  // Bangers first, in Gemini's order; the rest stay newest first
+  return sortFeaturedFirst(finalArticles, rankedIds);
 }

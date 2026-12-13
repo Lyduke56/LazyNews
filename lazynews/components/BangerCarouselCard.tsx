@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import { motion } from 'motion/react';
-import Image from 'next/image';
+import ArticleImage from '@/components/ArticleImage';
 import { formatAbsoluteTime } from '@/lib/formatDate';
 
 interface BangerCarouselCardProps {
@@ -17,26 +17,25 @@ interface BangerCarouselCardProps {
 export function BangerCarouselImage({
   imageUrl,
   layoutId,
+  title,
+  sourceName,
 }: {
   imageUrl?: string;
   layoutId?: string;
+  title?: string;
+  sourceName?: string;
 }) {
-  const [imgSrc, setImgSrc] = useState(imageUrl || '/fallback.svg');
-
   return (
     <motion.div
       layoutId={layoutId ? `${layoutId}-image` : undefined}
-      className="w-full h-[140px] sm:h-[126px] overflow-hidden rounded-md border border-neutral-300 bg-[#1c1a19] flex items-center justify-center relative shadow-inner"
+      className="w-full h-[118px] sm:h-[126px] shrink-0 overflow-hidden rounded-md border border-neutral-300 bg-[#1c1a19] flex items-center justify-center relative shadow-inner"
     >
-      <Image
-        src={imgSrc}
-        alt="Banger thumbnail"
-        fill
+      <ArticleImage
+        src={imageUrl}
+        alt={title || 'Article image'}
         sizes="(max-width: 768px) 100vw, 368px"
-        className="object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
-        onError={() => {
-          if (imgSrc !== '/fallback.svg') setImgSrc('/fallback.svg');
-        }}
+        sourceName={sourceName}
+        compact
       />
     </motion.div>
   );
@@ -87,7 +86,7 @@ export default function BangerCarouselCard(props: BangerCarouselCardProps) {
       layoutId={props.id}
       onClick={props.onClick}
       aria-label={`Feature ${props.title || 'article'}`}
-      className="relative w-full sm:w-[392px] h-auto sm:h-[200px] border border-neutral-300 rounded-xl p-[12px] shadow-sm overflow-hidden cursor-pointer group hover:shadow-lg transition-all duration-300 flex-shrink-0 bg-[#F4EEE0]"
+      className="relative w-full h-full text-left border border-neutral-300 rounded-xl p-[12px] shadow-sm overflow-hidden cursor-pointer group hover:shadow-lg transition-all duration-300 flex-shrink-0 bg-[#F4EEE0]"
     >
       {/* Background Image layer with subtle overlay */}
       <div
@@ -102,7 +101,12 @@ export default function BangerCarouselCard(props: BangerCarouselCardProps) {
 
       {/* Content wrapper */}
       <div className="relative z-10 flex flex-col gap-2 w-full h-full">
-        <BangerCarouselImage imageUrl={props.imageUrl} layoutId={props.id} />
+        <BangerCarouselImage
+          imageUrl={props.imageUrl}
+          layoutId={props.id}
+          title={props.title}
+          sourceName={props.sourceName}
+        />
         <BangerCarouselTitle
           title={props.title}
           layoutId={props.id}

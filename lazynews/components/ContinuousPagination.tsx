@@ -41,9 +41,10 @@ interface PageButtonProps {
 const PageButton: FC<PageButtonProps> = ({ children, onClick, label }) => {
     return (
         <motion.button
+            type="button"
             onClick={onClick}
             aria-label={label}
-            className="h-10 w-10 sm:h-12 sm:w-12 rounded-lg sm:rounded-xl flex items-center justify-center text-[#706F78] dark:text-zinc-500 hover:text-[#65656c] dark:hover:text-zinc-300 border border-slate-500/20 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-[0_4px_10px_rgba(0,0,0,0.12)]"
+            className="h-10 w-10 sm:h-12 sm:w-12 rounded-lg sm:rounded-xl flex items-center justify-center text-[#706F78] hover:text-[#65656c] border border-slate-500/20 bg-white shadow-[0_4px_10px_rgba(0,0,0,0.12)]"
             whileHover={{
                 scale: 1.08,
                 y: -6,
@@ -64,8 +65,6 @@ export const ContinuousPagination: FC<ContinuousPaginationProps> = ({
     currentPage = 1,
     onPageChange,
 }) => {
-    const isDark = false; // hardcoding to false for this theme
-
     const paginate = (page: number) => {
         if (page < 1 || page > totalPages) return;
         onPageChange(page);
@@ -89,23 +88,19 @@ export const ContinuousPagination: FC<ContinuousPaginationProps> = ({
 
                     return (
                         <motion.button
+                            type="button"
                             key={page}
                             onClick={() => paginate(page)}
                             aria-label={`Page ${page}`}
                             aria-current={isActive ? 'page' : undefined}
-                            className={`relative z-10 h-10 w-10 sm:h-12 sm:w-12 rounded-lg sm:rounded-xl flex items-center justify-center text-sm font-medium transition-colors duration-300 border border-slate-500/20 dark:border-zinc-800 shadow-[0_4px_10px_rgba(0,0,0,0.12)]
+                            className={`relative z-10 h-10 w-10 sm:h-12 sm:w-12 rounded-lg sm:rounded-xl flex items-center justify-center text-sm font-medium transition-colors duration-300 border border-slate-500/20 shadow-[0_4px_10px_rgba(0,0,0,0.12)]
                 ${isActive
                                 ? "text-white"
-                                : "text-gray-500 dark:text-zinc-500 hover:text-gray-800 dark:hover:text-zinc-300 bg-white dark:bg-zinc-900"
+                                : "text-gray-500 hover:text-gray-800 bg-white"
                             }`}
                             whileHover={
                                 !isActive
-                                    ? {
-                                        y: -6,
-                                        boxShadow: isDark
-                                            ? "0 10px 20px rgba(0,0,0,0.4)"
-                                            : "0 6px 10px rgba(0,0,0,0.12)",
-                                    }
+                                    ? { y: -6, boxShadow: "0 6px 10px rgba(0,0,0,0.12)" }
                                     : {}
                             }
                             whileTap={{ scale: 0.92 }}

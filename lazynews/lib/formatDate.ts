@@ -2,10 +2,9 @@
  * Returns a human-readable relative time string from an ISO date string.
  * Examples: "just now", "5m ago", "3h ago", "2d ago"
  */
-export function formatRelativeTime(isoString?: string): string {
+export function formatRelativeTime(isoString?: string, now = Date.now()): string {
   if (!isoString) return '';
 
-  const now = Date.now();
   const then = new Date(isoString).getTime();
   if (isNaN(then)) return '';
 
@@ -27,18 +26,16 @@ export function formatRelativeTime(isoString?: string): string {
   });
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
 /**
- * Returns an absolute time string from an ISO date string.
- * Format: "YYYY-MM-DD, Timezone" (e.g. "2026-07-29, GMT+8")
+ * Returns the publication date from an ISO date string, e.g. "Jul 29, 2026".
+ * Uses the UTC date so the server and the browser render the same text.
  */
 export function formatAbsoluteTime(isoString?: string): string {
   if (!isoString) return '';
   const d = new Date(isoString);
   if (isNaN(d.getTime())) return '';
 
-  const yyyy = d.getUTCFullYear();
-  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
-  const dd = String(d.getUTCDate()).padStart(2, '0');
-
-  return `${yyyy}-${mm}-${dd}, UTC`;
+  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
 }
