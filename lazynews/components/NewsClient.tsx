@@ -57,7 +57,7 @@ export default function NewsClient({
     setRefreshMessage('');
     startRefresh(async () => {
       try {
-        const res = await fetch('/api/articles?force=1', { cache: 'no-store' });
+        const res = await fetch('/api/articles', { cache: 'no-store' });
         if (!res.ok) throw new Error(`API returned ${res.status}`);
         const data = await res.json();
         const articles: Article[] = data.articles ?? [];

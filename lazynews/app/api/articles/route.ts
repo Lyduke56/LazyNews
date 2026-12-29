@@ -1,8 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getArticles } from '@/lib/articles';
+import { isAuthorizedCron } from '@/lib/cronAuth';
 
 export async function GET(req: NextRequest) {
+  // ?force=1 refreshes data older than a few minutes instead of an hour. Only the
+  // scheduled refresh may ask for it, so visitors cannot make the site scrape.
   const force = req.nextUrl.searchParams.get('force') === '1';
+  if (force && !isAuthorizedCron(req.headers.get('authorization'))) {
+    return NextResponse.json({ error: 'Forced refresh needs the cron secret.' }, { status: 401 });
+  }
 
   try {
     const { entry: { articles, fetchedAt }, source } = await getArticles(force);
