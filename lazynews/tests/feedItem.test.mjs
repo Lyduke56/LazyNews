@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { articleId, decodeEntities, largestMedia, makeSummary, stripHtml, upgradeImageUrl } from '../lib/feedItem.ts';
+import { articleId, decodeEntities, largestMedia, makeSummary, parsePublishedAt, stripHtml, upgradeImageUrl } from '../lib/feedItem.ts';
 
 test('decodes numeric and named character references', () => {
   assert.equal(decodeEntities('Marcos&#8217;s &#8220;plan&#8221; &rsquo;26 &#x2014; done&hellip;'), 'Marcos’s “plan” ’26 — done…');
@@ -40,4 +40,17 @@ test('article IDs are stable and depend on the link', () => {
   assert.match(a, /^big-news-today-[0-9a-f]{10}$/);
   assert.notEqual(a, articleId('Big News: Today!', 'https://example.com/2'));
   assert.match(articleId('日本のニュース', 'https://example.com/3'), /^[0-9a-f]{10}$/);
+});
+
+test('dates are ISO text; missing or unreadable ones are empty, not "now"', () => {
+  const now = Date.parse('2026-12-29T12:00:00Z');
+  assert.equal(parsePublishedAt('Mon, 28 Dec 2026 08:30:00 +0800', now), '2026-12-28T00:30:00.000Z');
+  assert.equal(parsePublishedAt(undefined, now), '');
+  assert.equal(parsePublishedAt('', now), '');
+  assert.equal(parsePublishedAt('yesterday-ish', now), '');
+});
+
+test('a date in the future is capped at now', () => {
+  const now = Date.parse('2026-12-29T12:00:00Z');
+  assert.equal(parsePublishedAt('2026-12-29T20:00:00Z', now), '2026-12-29T12:00:00.000Z');
 });

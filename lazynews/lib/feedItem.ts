@@ -73,6 +73,19 @@ export function upgradeImageUrl(url: string): string {
 }
 
 /**
+ * A feed item's date as ISO text, or '' when it has none or it cannot be read.
+ * An undated story must not pass for a brand-new one, so it is not given the
+ * current time; it sorts last instead. A date in the future (a feed that gets its
+ * time zone wrong) is capped at `now`, so the story cannot stay pinned to the top.
+ */
+export function parsePublishedAt(raw: string | undefined, now = Date.now()): string {
+  if (!raw) return '';
+  const time = Date.parse(raw);
+  if (Number.isNaN(time)) return '';
+  return new Date(Math.min(time, now)).toISOString();
+}
+
+/**
  * An ID that stays the same across scrapes: a readable slug of the title plus a
  * hash of the story's link (or its title, when it has no link).
  */

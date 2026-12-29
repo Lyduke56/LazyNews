@@ -1,45 +1,10 @@
 import Parser from 'rss-parser';
-import { Article } from '@/types/article';
+import type { Article } from '@/types/article';
 import { byNewest, numbersToIds, pickCandidates, selectRankedIds, sortFeaturedFirst } from './ranking';
 import { classifyTopic } from './topics';
-import { articleId, largestMedia, makeSummary, stripHtml, upgradeImageUrl } from './feedItem';
-
-// ---------------------------------------------------------------------------
-// RSS Feed Sources
-// ---------------------------------------------------------------------------
-const RSS_FEEDS: { url: string; name: string; defaultTopic: string }[] = [
-  // ── Global ──────────────────────────────────────────────────────────────
-  { url: 'https://feeds.bbci.co.uk/news/world/rss.xml', name: 'BBC News', defaultTopic: 'World' },
-  { url: 'https://feeds.bbci.co.uk/news/technology/rss.xml', name: 'BBC Technology', defaultTopic: 'Technology' },
-  { url: 'https://feeds.bbci.co.uk/news/business/rss.xml', name: 'BBC Business', defaultTopic: 'Business' },
-  { url: 'https://feeds.bbci.co.uk/sport/rss.xml', name: 'BBC Sport', defaultTopic: 'Sports' },
-  { url: 'https://feeds.bbci.co.uk/news/health/rss.xml', name: 'BBC Health', defaultTopic: 'Health' },
-  { url: 'https://feeds.bbci.co.uk/news/science_and_environment/rss.xml', name: 'BBC Science', defaultTopic: 'Science' },
-  { url: 'https://rss.nytimes.com/services/xml/rss/nyt/World.xml', name: 'NY Times World', defaultTopic: 'World' },
-  { url: 'https://rss.nytimes.com/services/xml/rss/nyt/Technology.xml', name: 'NY Times Technology', defaultTopic: 'Technology' },
-  { url: 'https://rss.nytimes.com/services/xml/rss/nyt/Business.xml', name: 'NY Times Business', defaultTopic: 'Business' },
-  { url: 'https://rss.nytimes.com/services/xml/rss/nyt/Health.xml', name: 'NY Times Health', defaultTopic: 'Health' },
-  { url: 'https://rss.nytimes.com/services/xml/rss/nyt/Science.xml', name: 'NY Times Science', defaultTopic: 'Science' },
-  { url: 'https://feeds.theguardian.com/theguardian/world/rss', name: 'The Guardian World', defaultTopic: 'World' },
-  { url: 'https://feeds.theguardian.com/theguardian/technology/rss', name: 'The Guardian Tech', defaultTopic: 'Technology' },
-  { url: 'https://feeds.theguardian.com/theguardian/business/rss', name: 'The Guardian Business', defaultTopic: 'Business' },
-  { url: 'https://feeds.theguardian.com/theguardian/sport/rss', name: 'The Guardian Sport', defaultTopic: 'Sports' },
-  { url: 'https://feeds.theguardian.com/theguardian/science/rss', name: 'The Guardian Science', defaultTopic: 'Science' },
-  { url: 'https://feeds.theguardian.com/theguardian/politics/rss', name: 'The Guardian Politics', defaultTopic: 'Politics' },
-  // ── Philippines ─────────────────────────────────────────────────────────
-  { url: 'https://www.rappler.com/feed/', name: 'Rappler', defaultTopic: 'World' },
-  { url: 'https://newsinfo.inquirer.net/feed', name: 'Inquirer News', defaultTopic: 'World' },
-  { url: 'https://technology.inquirer.net/feed', name: 'Inquirer Tech', defaultTopic: 'Technology' },
-  { url: 'https://business.inquirer.net/feed', name: 'Inquirer Business', defaultTopic: 'Business' },
-  { url: 'https://sports.inquirer.net/feed', name: 'Inquirer Sports', defaultTopic: 'Sports' },
-  { url: 'https://entertainment.inquirer.net/feed', name: 'Inquirer Entertainment', defaultTopic: 'Entertainment' },
-  { url: 'https://www.philstar.com/rss/headlines', name: 'Philstar Headlines', defaultTopic: 'World' },
-  { url: 'https://www.philstar.com/rss/business', name: 'Philstar Business', defaultTopic: 'Business' },
-  { url: 'https://www.philstar.com/rss/sports', name: 'Philstar Sports', defaultTopic: 'Sports' },
-  { url: 'https://data.gmanetwork.com/gno/rss/news/feed.xml', name: 'GMA News', defaultTopic: 'World' },
-  { url: 'https://data.gmanetwork.com/gno/rss/scitech/feed.xml', name: 'GMA SciTech', defaultTopic: 'Technology' },
-  { url: 'https://data.gmanetwork.com/gno/rss/sports/feed.xml', name: 'GMA Sports', defaultTopic: 'Sports' },
-];
+import { articleId, largestMedia, makeSummary, parsePublishedAt, stripHtml, upgradeImageUrl } from './feedItem';
+import { dropNearDuplicates } from './dedupe';
+import { RSS_FEEDS, type Feed } from './feeds';
 
 // Max articles per topic in the "Other" section
 const MAX_PER_TOPIC = 25;
@@ -131,10 +96,7 @@ ${numbered}`;
 
 type RawArticle = Omit<Article, 'isBanger'>;
 
-async function parseFeed(
-  parser: Parser,
-  feed: { url: string; name: string; defaultTopic: string }
-): Promise<RawArticle[]> {
+async function parseFeed(parser: Parser, feed: Feed): Promise<RawArticle[]> {
   try {
     const result = await parser.parseURL(feed.url);
     const articles: RawArticle[] = [];
@@ -169,7 +131,7 @@ async function parseFeed(
 
       const title = stripHtml(item.title || '');
       const sourceUrl = item.link || '';
-      const publishedAt = item.isoDate || item.pubDate || new Date().toISOString();
+      const publishedAt = parsePublishedAt(item.isoDate || item.pubDate);
       const snippet = stripHtml(item.contentSnippet || item.summary || '');
       const topic = classifyTopic(title, snippet, feed.defaultTopic);
       const summary = makeSummary(body || snippet);
@@ -178,7 +140,6 @@ async function parseFeed(
         id: articleId(title, sourceUrl),
         title,
         summary,
-        body: body || summary,
         imageUrl,
         topic,
         publishedAt,
@@ -217,7 +178,7 @@ export async function scrapeArticles(): Promise<Article[]> {
 
   // A story listed by two feeds (same link, or same headline) is kept once.
   const seen = new Set<string>();
-  const rawArticles: RawArticle[] = [];
+  const listed: RawArticle[] = [];
 
   for (const result of feedResults) {
     if (result.status !== 'fulfilled') continue;
@@ -226,9 +187,13 @@ export async function scrapeArticles(): Promise<Article[]> {
       if (seen.has(titleKey) || seen.has(article.id)) continue;
       seen.add(titleKey);
       seen.add(article.id);
-      rawArticles.push(article);
+      listed.push(article);
     }
   }
+
+  // The same event under different headlines (BBC, Guardian and NYT all report it)
+  // is kept once too. Gemini also picks one per event, but only among the bangers.
+  const rawArticles = dropNearDuplicates(listed);
 
   if (rawArticles.length === 0) return [];
 
