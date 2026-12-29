@@ -12,16 +12,20 @@ interface OtherCardProps {
   sourceUrl?: string;
   sourceName?: string;
   publishedAt?: string;
+  /** A short label over the image, e.g. "Banger" for a headline found by search. */
+  badge?: string;
 }
 
 export function OtherCardImage({
   imageUrl,
   sourceName,
   title,
+  badge,
 }: {
   imageUrl?: string;
   sourceName?: string;
   title?: string;
+  badge?: string;
 }) {
   return (
     <div className="w-[55%] sm:w-[45%] md:w-[55%] shrink-0">
@@ -33,6 +37,11 @@ export function OtherCardImage({
           sourceName={sourceName}
           compact
         />
+        {badge && (
+          <span className="absolute left-1.5 top-1.5 z-10 rounded-full border border-white/60 bg-[#F6E0B5]/95 px-2 py-0.5 font-display text-[10px] font-bold uppercase tracking-wide text-[#32302f] shadow-sm">
+            {badge}
+          </span>
+        )}
       </div>
     </div>
   );
@@ -123,7 +132,7 @@ export default function OtherCard(props: OtherCardProps) {
       <div className="isolate z-10 flex flex-col gap-2 sm:gap-[8px] w-full h-full flex-1">
         {/* Top Row: Image + Summary */}
         <div className="flex flex-row gap-2 sm:gap-[8px] items-stretch h-[120px] sm:h-auto">
-          <OtherCardImage imageUrl={props.imageUrl} sourceName={props.sourceName} title={props.title} />
+          <OtherCardImage imageUrl={props.imageUrl} sourceName={props.sourceName} title={props.title} badge={props.badge} />
           <OtherCardArticleSummary summary={props.summary} />
         </div>
 
