@@ -31,8 +31,11 @@ RSS feeds ──► lib/scraper.ts ──► lib/articleCache.ts ──► page 
   until its first scrape succeeds.
 - **Refreshing**: a GitHub Actions job
   ([`refresh-news.yml`](.github/workflows/refresh-news.yml)) calls
-  `/api/articles?force=1` every hour with the cron secret. Visitors can't force a
-  scrape. The Refresh button re-reads the shared cache.
+  `/api/articles?force=1` with the cron secret. It runs only by hand for now; its
+  hourly schedule is commented out until the secrets are in place (see the
+  workflow file). Until then, articles refresh when a visit finds them over an
+  hour old. Visitors can't force a scrape. The Refresh button re-reads the shared
+  cache.
 - **Reader features**: the topic, search and page are kept in the URL
   (`?topic=Sports&q=nba&page=2`). Search covers the banger headlines too. The
   Customize button hides outlets or topics; the choice is saved in that browser's

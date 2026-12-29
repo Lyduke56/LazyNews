@@ -1,8 +1,11 @@
 name: Refresh News Cache
 
 on:
-  schedule:
-    - cron: '17 * * * *' # Every hour, off the top of the hour when GitHub is busiest
+  # The hourly schedule is paused until the CRON_SECRET and SITE_URL repository
+  # secrets are set and CRON_SECRET is set on the host; until then every run
+  # would fail with a 401. To turn it on, uncomment these two lines.
+  # schedule:
+  #   - cron: '17 * * * *' # Every hour, off the top of the hour when GitHub is busiest
   workflow_dispatch:
 
 jobs:
