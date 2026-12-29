@@ -1,16 +1,25 @@
 name: Refresh News Cache
 
 on:
-  workflow_dispatch: # Manual trigger only; scheduled refresh is paused
+  # The hourly schedule is paused until the CRON_SECRET and SITE_URL repository
+  # secrets are set and CRON_SECRET is set on the host; until then every run
+  # would fail with a 401. To turn it on, uncomment these two lines.
+  # schedule:
+  #   - cron: '17 * * * *' # Every hour, off the top of the hour when GitHub is busiest
+  workflow_dispatch:
 
 jobs:
   refresh:
     runs-on: ubuntu-latest
     steps:
-      - name: Ping /api/articles to refresh cache
+      - name: Ask the site to refresh its articles
+        env:
+          SITE_URL: ${{ secrets.SITE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          curl -f -s "${{ secrets.SITE_URL }}/api/articles?force=1" \
+          curl -fsS "$SITE_URL/api/articles?force=1" \
+            -H "Authorization: Bearer $CRON_SECRET" \
             -H "Cache-Control: no-cache" \
-            --max-time 60 \
+            --max-time 90 \
             -o /dev/null \
             -w "HTTP status: %{http_code}\n"
