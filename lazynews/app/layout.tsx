@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { IBM_Plex_Serif, Inika } from 'next/font/google';
 import './globals.css';
+import { SITE_URL } from '@/lib/site';
 
 const ibm = IBM_Plex_Serif({
   subsets: ['latin'],
@@ -14,8 +15,6 @@ const inika = Inika({
   variable: '--font-inika',
 });
 
-// Set NEXT_PUBLIC_SITE_URL where the site is deployed; link previews need absolute URLs.
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://lazynews.lyduke.com';
 const DESCRIPTION =
   'The day\'s biggest stories from global and Philippine newsrooms, ranked by impact and summarized. Hide the outlets and topics you don\'t care about.';
 

@@ -67,7 +67,7 @@ export function BangerCarouselTitle({
           )}
           {publishedAt && (
             <>
-              <span className="text-[#d2cac5] text-[11px]">·</span>
+              <span className="text-[#d2cac5] text-[11px]" aria-hidden>·</span>
               <time dateTime={publishedAt} className="font-display text-[11px] sm:text-[12px] text-[#847f7c] shrink-0">
                 {formatAbsoluteTime(publishedAt)}
               </time>

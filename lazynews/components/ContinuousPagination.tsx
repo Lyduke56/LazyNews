@@ -10,6 +10,8 @@ export interface ContinuousPaginationProps {
     totalPages: number;
     currentPage: number;
     onPageChange: (page: number) => void;
+    /** Tells apart two paginations on one page, so their active-page highlights animate separately. */
+    id?: string;
 }
 
 /* --- Helpers --- */
@@ -64,6 +66,7 @@ export const ContinuousPagination: FC<ContinuousPaginationProps> = ({
     totalPages = 5,
     currentPage = 1,
     onPageChange,
+    id = "pagination",
 }) => {
     const paginate = (page: number) => {
         if (page < 1 || page > totalPages) return;
@@ -110,7 +113,7 @@ export const ContinuousPagination: FC<ContinuousPaginationProps> = ({
                             <AnimatePresence>
                                 {isActive && (
                                     <motion.div
-                                        layoutId="active-bg"
+                                        layoutId={`${id}-active-bg`}
                                         className="absolute inset-0 rounded-lg sm:rounded-xl overflow-hidden"
                                         initial={{ scale: 0.9, opacity: 0 }}
                                         animate={{ scale: 1, opacity: 1 }}

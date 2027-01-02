@@ -36,7 +36,7 @@ export default async function Home() {
       {/* FOOTER */}
       <footer className="w-full flex justify-center border-t-2 border-[#d2cac5] bg-[#F2F2F2] py-8 mt-2 opacity-80">
         <div className="w-full max-w-[1200px] px-4 flex flex-col sm:flex-row justify-between items-center font-display text-[#847f7c] text-sm gap-4">
-          <span>© 2026 LazyNews by Lyduke.</span>
+          <span>© {new Date().getFullYear()} LazyNews by Lyduke.</span>
           <span>Headlines and summaries from their publishers&apos; RSS feeds.</span>
         </div>
       </footer>
